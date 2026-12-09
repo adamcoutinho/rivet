@@ -1,0 +1,261 @@
+mod repo;
+mod tui;
+
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use indicatif::ProgressBar;
+
+/// Store skills, agents, rules, hooks, scripts and settings, and import them into projects.
+#[derive(Parser)]
+#[command(version)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Create ~/.rivet-config/setup-config.yml and show the registered projects
+    Configure,
+    /// Create and register a central repository
+    Init {
+        #[arg(default_value = ".")]
+        path: PathBuf,
+    },
+    /// Manage spaces, global or inside the selected workspace
+    #[command(subcommand)]
+    Space(SpaceCommand),
+    /// Manage workspaces
+    #[command(subcommand)]
+    Workspace(WorkspaceCommand),
+    /// Pick resources from the central repository and copy them into this project
+    Import,
+}
+
+#[derive(Subcommand)]
+enum SpaceCommand {
+    /// Create an empty space
+    Create { name: Option<String> },
+    /// Pick which folders (skills, rules, agents, ...) to add to a space
+    Add { name: Option<String> },
+    /// List spaces
+    List,
+}
+
+#[derive(Subcommand)]
+enum WorkspaceCommand {
+    /// Create a workspace
+    Create { name: Option<String> },
+    /// List workspaces, marking the selected one
+    List,
+    /// Select a workspace
+    Select { name: Option<String> },
+    /// Return to global mode
+    Exit,
+}
+
+fn main() -> ExitCode {
+    match run(Cli::parse().command) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(command: Command) -> repo::Result<()> {
+    match command {
+        Command::Configure => {
+            let (path, projects) = repo::configure()?;
+            println!("config: {}", path.display());
+            for project in projects {
+                println!("  {}", project.display());
+            }
+        }
+        Command::Init { path } => {
+            let root = repo::init(&path)?;
+            println!("initialized {}", root.display());
+        }
+        Command::Space(command) => space(command)?,
+        Command::Workspace(command) => workspace(command)?,
+        Command::Import => import()?,
+    }
+    Ok(())
+}
+
+fn space(command: SpaceCommand) -> repo::Result<()> {
+    let root = repo::find_root()?;
+    match command {
+        SpaceCommand::Create { name } => {
+            let name = name_or_ask(name, "Space name")?;
+            let path = repo::create_space(&root, &name)?;
+            println!("created {}", path.display());
+        }
+        SpaceCommand::Add { name } => add_to_space(&root, name)?,
+        SpaceCommand::List => {
+            for name in repo::list_dirs(&repo::spaces_dir(&root)?)? {
+                println!("{name}");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn add_to_space(root: &Path, name: Option<String>) -> repo::Result<()> {
+    let dir = repo::spaces_dir(root)?;
+    let mut names = repo::list_dirs(&dir)?;
+    let name = match name {
+        Some(name) if names.contains(&name) => name,
+        Some(name) => return Err(format!("no space {name:?}").into()),
+        None if names.is_empty() => return Err("no spaces; run `rivet space create`".into()),
+        None => match tui::pick("Select space", &names, false)? {
+            Some(picked) => names.swap_remove(picked[0]),
+            None => return Ok(()),
+        },
+    };
+
+    let options = [
+        "all", "skills", "rules", "agents", "settings", "hooks", "scripts",
+    ];
+    let labels: Vec<String> = options.iter().map(|o| o.to_string()).collect();
+    let picked = match tui::pick(&format!("Add to {name}"), &labels, true)? {
+        Some(picked) if !picked.is_empty() => picked,
+        _ => {
+            println!("nothing added");
+            return Ok(());
+        }
+    };
+    let kinds: Vec<&str> = if picked.contains(&0) {
+        options[1..].to_vec()
+    } else {
+        picked.into_iter().map(|i| options[i]).collect()
+    };
+
+    let created = repo::add_kinds(&dir.join(&name), &kinds)?;
+    if created.is_empty() {
+        println!("nothing added, folders already exist");
+    }
+    for path in created {
+        println!("created {}", path.display());
+    }
+    Ok(())
+}
+
+fn workspace(command: WorkspaceCommand) -> repo::Result<()> {
+    let root = repo::find_root()?;
+    let all = || repo::list_dirs(&root.join("workspaces"));
+    match command {
+        WorkspaceCommand::Create { name } => {
+            let name = name_or_ask(name, "Workspace name")?;
+            let path = repo::create_workspace(&root, &name)?;
+            println!("created {}", path.display());
+        }
+        WorkspaceCommand::List => {
+            let selected = repo::selected_workspace(&root)?;
+            for name in all()? {
+                let mark = if selected.as_ref() == Some(&name) {
+                    '*'
+                } else {
+                    ' '
+                };
+                println!("{mark} {name}");
+            }
+        }
+        WorkspaceCommand::Select { name } => {
+            let name = match name {
+                Some(name) => name,
+                None => {
+                    let mut names = all()?;
+                    if names.is_empty() {
+                        return Err("no workspaces; run `rivet workspace create`".into());
+                    }
+                    match tui::pick("Select workspace", &names, false)? {
+                        Some(picked) => names.swap_remove(picked[0]),
+                        None => return Ok(()),
+                    }
+                }
+            };
+            repo::select_workspace(&root, Some(&name))?;
+            println!("selected workspace {name}");
+        }
+        WorkspaceCommand::Exit => {
+            repo::select_workspace(&root, None)?;
+            println!("global mode");
+        }
+    }
+    Ok(())
+}
+
+fn import() -> repo::Result<()> {
+    let root = repo::find_root()?;
+    let items = repo::import_items(&root)?;
+    if items.is_empty() {
+        println!("nothing to import in {}", root.display());
+        return Ok(());
+    }
+
+    let project = std::env::current_dir()?;
+    let mut targets: Vec<String> = repo::TARGETS
+        .iter()
+        .filter(|t| project.join(t).is_dir())
+        .map(|t| t.to_string())
+        .collect();
+    if targets.is_empty() {
+        targets.push(".claude".into());
+    } else if targets.len() > 1 {
+        let Some(picked) = tui::pick("Import into", &targets, true)? else {
+            return Ok(());
+        };
+        targets = picked.into_iter().map(|i| targets[i].clone()).collect();
+        if targets.is_empty() {
+            println!("nothing imported");
+            return Ok(());
+        }
+    }
+
+    let labels: Vec<String> = items.iter().map(|i| i.label.clone()).collect();
+    let title = format!("Import into {}", targets.join(", "));
+    let picked = match tui::pick(&title, &labels, true)? {
+        Some(picked) if !picked.is_empty() => picked,
+        _ => {
+            println!("nothing imported");
+            return Ok(());
+        }
+    };
+
+    let bar = ProgressBar::new((picked.len() * targets.len()) as u64);
+    let mut imported = 0;
+    let mut skipped = Vec::new();
+    for target in &targets {
+        for &i in &picked {
+            if repo::import(&items[i], &project.join(target))? {
+                imported += 1;
+            } else {
+                skipped.push(format!("{target}: {}", items[i].label));
+            }
+            bar.inc(1);
+        }
+    }
+    bar.finish_and_clear();
+
+    println!("imported {imported}");
+    for line in skipped {
+        println!("skipped, already exists - {line}");
+    }
+    Ok(())
+}
+
+fn name_or_ask(name: Option<String>, question: &str) -> io::Result<String> {
+    if let Some(name) = name {
+        return Ok(name);
+    }
+    print!("{question}: ");
+    io::stdout().flush()?;
+    let mut line = String::new();
+    io::stdin().read_line(&mut line)?;
+    Ok(line.trim().to_string())
+}

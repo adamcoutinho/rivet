@@ -1,0 +1,19 @@
+version: '3'
+
+tasks:
+  build:
+    desc: Build the release binary into dist/
+    cmds:
+      - cargo build --release --locked
+      - mkdir -p dist
+      - cp target/release/rivet{{exeExt}} dist/
+
+  install:
+    desc: Install the binary into ~/.local/bin (or $PREFIX/bin)
+    cmds:
+      - ./install.sh
+
+  clean:
+    desc: Remove dist/
+    cmds:
+      - rm -rf dist
