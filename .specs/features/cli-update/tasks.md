@@ -20,6 +20,8 @@
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
 - [x] **S6** `space create` selects the new space - CLI-18
   Where: `src/main.rs`, `tests/cli.rs`
+- [x] **S7** new skills get a `SKILL.md` - CLI-19
+  Where: `src/repo.rs`, `tests/cli.rs`
 
 ## Handoff
 

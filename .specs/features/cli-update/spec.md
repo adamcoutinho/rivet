@@ -54,6 +54,7 @@ None - the CLI touches only the local filesystem and its own git repository.
 - Q6 the five assumptions: "ta tudo aprovado pode implementar" - criteria CLI-03, CLI-06, CLI-09, CLI-10
 - Q7 `space add skill` asks the skill name: "toda vez que eu digitar rivet space add skill ele pergunta o nome da skill e cria a pasta" - criteria CLI-10, CLI-17
 - Q8 `space create` selects the space: "quando eu criar o space automaticamente seleciona ele" - criteria CLI-18
+- Q9 SKILL.md on skill creation: "quando criar skill importante ja gerar o arquivo SKILL.md dentro da pasta" with front matter name and description - criteria CLI-19
 - Q4 where the selected space lives: "Persist in config.toml (Recommended)" - criteria CLI-09, CLI-15
 
 ## User Stories
@@ -86,6 +87,7 @@ None - the CLI touches only the local filesystem and its own git repository.
 5. **CLI-12** IF no space is selected THEN `rivet space add` SHALL exit with status 1 and print `no space selected, run rivet space select`
 6. **CLI-13** WHEN a user runs `rivet space create <name>` THEN the system SHALL create only `spaces/<name>/space.yml`
 7. **CLI-18** WHEN a user runs `rivet space create <name>` THEN the system SHALL select the new space
+8. **CLI-19** WHEN `rivet space add skill` creates a skill folder THEN the system SHALL write `SKILL.md` in it with the front matter lines `---`, `name: <name>`, `description:` and `---`
 
 ### P2: Workspaces
 

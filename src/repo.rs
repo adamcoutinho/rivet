@@ -203,6 +203,12 @@ pub fn create_item(space: &Path, kind: &str, name: &str) -> Result<PathBuf> {
     fs::create_dir_all(&kind_dir)?;
     let path = kind_dir.join(name);
     fs::create_dir(&path).map_err(|e| format!("cannot create {kind} {name:?}: {e}"))?;
+    if kind == "skills" {
+        fs::write(
+            path.join("SKILL.md"),
+            format!("---\nname: {name}\ndescription:\n---\n"),
+        )?;
+    }
     Ok(path)
 }
 

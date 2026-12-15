@@ -476,3 +476,14 @@ fn cli_18_space_create_selects_the_new_space() {
     assert!(config.contains("space = \"web\""), "{config}");
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+#[cfg(unix)]
+fn cli_19_new_skill_gets_a_skill_md() {
+    let (tmp, root) = central("cli19");
+    assert!(rivet(&tmp, &tmp, &["space", "create", "api"]).0);
+    assert!(rivet_with_input(&tmp, &["space", "add", "skill"], "deploy\n").0);
+    let skill = fs::read_to_string(root.join("spaces/api/skills/deploy/SKILL.md")).unwrap();
+    assert_eq!(skill, "---\nname: deploy\ndescription:\n---\n");
+    fs::remove_dir_all(&tmp).unwrap();
+}
