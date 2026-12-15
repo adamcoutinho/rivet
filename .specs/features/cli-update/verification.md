@@ -9,7 +9,7 @@ verified_sha: 79b30192263b230c5e910c24fcd6bba82157c178
 
 | Finding | Probe | Fix | Closed |
 | --- | --- | --- | --- |
-| `space select` accepts a symlinked space dir, so `space add` creates folders outside the repo (N2: no symlink followed, no path escape). `space list` hides symlinks, but `select_space` and `selected_space` check `is_dir()`, which follows them. | repo with `spaces/evil` symlinked to an outside dir; `rivet space select evil` printed "selected space evil"; `rivet space add skill` created `<outside>/skills` | in `select_space` and `selected_space`, refuse a space (and the `spaces_dir` workspace) whose `symlink_metadata` is a symlink | | ff7db70 |
+| `space select` accepts a symlinked space dir, so `space add` creates folders outside the repo (N2: no symlink followed, no path escape). `space list` hides symlinks, but `select_space` and `selected_space` check `is_dir()`, which follows them. | repo with `spaces/evil` symlinked to an outside dir; `rivet space select evil` printed "selected space evil"; `rivet space add skill` created `<outside>/skills` | in `select_space` and `selected_space`, refuse a space (and the `spaces_dir` workspace) whose `symlink_metadata` is a symlink | ff7db70 |
 
 ## Notes
 
