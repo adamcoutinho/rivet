@@ -18,6 +18,8 @@
   Where: `src/main.rs`, `src/repo.rs`, `tests/cli.rs`
 - [x] **S5** `space add skill` asks the name and creates the folder - CLI-17
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
+- [x] **S6** `space create` selects the new space - CLI-18
+  Where: `src/main.rs`, `tests/cli.rs`
 
 ## Handoff
 

@@ -53,6 +53,7 @@ None - the CLI touches only the local filesystem and its own git repository.
 - Q5 must-never list: "quero os N1 e N2" - criteria CLI-04, CLI-05
 - Q6 the five assumptions: "ta tudo aprovado pode implementar" - criteria CLI-03, CLI-06, CLI-09, CLI-10
 - Q7 `space add skill` asks the skill name: "toda vez que eu digitar rivet space add skill ele pergunta o nome da skill e cria a pasta" - criteria CLI-10, CLI-17
+- Q8 `space create` selects the space: "quando eu criar o space automaticamente seleciona ele" - criteria CLI-18
 - Q4 where the selected space lives: "Persist in config.toml (Recommended)" - criteria CLI-09, CLI-15
 
 ## User Stories
@@ -84,6 +85,7 @@ None - the CLI touches only the local filesystem and its own git repository.
 5. **CLI-11** WHEN a user runs `rivet space add` with no type THEN the system SHALL open the picker over `all` and the types
 5. **CLI-12** IF no space is selected THEN `rivet space add` SHALL exit with status 1 and print `no space selected, run rivet space select`
 6. **CLI-13** WHEN a user runs `rivet space create <name>` THEN the system SHALL create only `spaces/<name>/space.yml`
+7. **CLI-18** WHEN a user runs `rivet space create <name>` THEN the system SHALL select the new space
 
 ### P2: Workspaces
 

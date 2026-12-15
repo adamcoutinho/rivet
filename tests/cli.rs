@@ -46,7 +46,7 @@ fn init_spaces_and_workspaces() {
     assert_eq!(run(&["workspace", "list"]).1, "* acme\n");
     assert!(run(&["space", "create", "api"]).0);
     assert!(root.join("workspaces/acme/api/space.yml").exists());
-    assert_eq!(run(&["space", "list"]).1, "  api\n");
+    assert_eq!(run(&["space", "list"]).1, "* api\n");
     assert!(run(&["workspace", "exit"]).0);
     assert_eq!(run(&["space", "list"]).1, "  backend\n");
 
@@ -205,9 +205,9 @@ fn cli_08_space_list_marks_the_selected_space() {
     let run = |args: &[&str]| rivet(&tmp, &tmp, args);
     assert!(run(&["space", "create", "api"]).0);
     assert!(run(&["space", "create", "web"]).0);
-    assert_eq!(run(&["space", "list"]).1, "  api\n  web\n");
-    assert!(run(&["space", "select", "web"]).0);
     assert_eq!(run(&["space", "list"]).1, "  api\n* web\n");
+    assert!(run(&["space", "select", "api"]).0);
+    assert_eq!(run(&["space", "list"]).1, "* api\n  web\n");
     fs::remove_dir_all(&tmp).unwrap();
 }
 
@@ -289,7 +289,7 @@ fn cli_16_space_commands_act_inside_the_selected_workspace() {
     assert!(run(&["workspace", "select", "acme"]).0);
     assert!(run(&["space", "create", "inner"]).0);
     assert!(root.join("workspaces/acme/inner/space.yml").exists());
-    assert_eq!(run(&["space", "list"]).1, "  inner\n");
+    assert_eq!(run(&["space", "list"]).1, "* inner\n");
     assert!(
         !run(&["space", "select", "global-one"]).0,
         "not in this workspace"
@@ -336,6 +336,11 @@ fn cli_11_space_add_without_type_opens_the_picker() {
 fn cli_12_space_add_without_a_selected_space_fails() {
     let (tmp, _root) = central("cli12");
     assert!(rivet(&tmp, &tmp, &["space", "create", "api"]).0);
+    assert!(rivet(&tmp, &tmp, &["workspace", "create", "acme"]).0);
+    assert!(
+        rivet(&tmp, &tmp, &["workspace", "exit"]).0,
+        "exit clears the selection"
+    );
     let out = Command::new(env!("CARGO_BIN_EXE_rivet"))
         .args(["space", "add", "skill"])
         .current_dir(&tmp)
@@ -453,5 +458,21 @@ fn cli_17_space_add_skill_asks_the_name_and_creates_the_folder() {
         "empty"
     );
     assert!(!root.join("spaces/api/x").exists());
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_18_space_create_selects_the_new_space() {
+    let (tmp, root) = central("cli18");
+    let run = |args: &[&str]| rivet(&tmp, &tmp, args);
+    assert!(run(&["space", "create", "api"]).0);
+    assert_eq!(run(&["space", "list"]).1, "* api\n");
+    assert!(run(&["space", "create", "web"]).0);
+    assert_eq!(run(&["space", "list"]).1, "  api\n* web\n");
+    assert!(!run(&["space", "create", "web"]).0, "duplicate");
+    assert_eq!(run(&["space", "list"]).1, "  api\n* web\n");
+    let config = fs::read_to_string(root.join("config.toml")).unwrap();
+    assert!(config.contains("space = \"web\""), "{config}");
     fs::remove_dir_all(&tmp).unwrap();
 }

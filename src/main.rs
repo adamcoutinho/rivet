@@ -121,7 +121,9 @@ fn space(command: SpaceCommand) -> repo::Result<()> {
         SpaceCommand::Create { name } => {
             let name = name_or_ask(name, "Space name")?;
             let path = repo::create_space(&root, &name)?;
+            repo::select_space(&root, &name)?;
             println!("created {}", path.display());
+            println!("selected space {name}");
         }
         SpaceCommand::Add { kinds } => add_to_space(&root, &kinds)?,
         SpaceCommand::List => {
