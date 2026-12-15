@@ -62,8 +62,11 @@ enum GlobalCommand {
 enum SpaceCommand {
     /// Create an empty space
     Create { name: Option<String> },
-    /// Pick which folders (skills, rules, agents, ...) to add to a space
-    Add { name: Option<String> },
+    /// Create the folders of these types in the selected space; without types, pick them
+    Add {
+        /// skill, agent, rule, hook, setting or script
+        kinds: Vec<String>,
+    },
     /// List spaces, marking the selected one
     List,
     /// Select the space that `space add` acts on
@@ -120,7 +123,7 @@ fn space(command: SpaceCommand) -> repo::Result<()> {
             let path = repo::create_space(&root, &name)?;
             println!("created {}", path.display());
         }
-        SpaceCommand::Add { name } => add_to_space(&root, name)?,
+        SpaceCommand::Add { kinds } => add_to_space(&root, &kinds)?,
         SpaceCommand::List => {
             let selected = repo::selected_space(&root)?;
             for name in repo::list_dirs(&repo::spaces_dir(&root)?)? {
@@ -153,35 +156,32 @@ fn space(command: SpaceCommand) -> repo::Result<()> {
     Ok(())
 }
 
-fn add_to_space(root: &Path, name: Option<String>) -> repo::Result<()> {
-    let dir = repo::spaces_dir(root)?;
-    let mut names = repo::list_dirs(&dir)?;
-    let name = match name {
-        Some(name) if names.contains(&name) => name,
-        Some(name) => return Err(format!("no space {name:?}").into()),
-        None if names.is_empty() => return Err("no spaces; run `rivet space create`".into()),
-        None => match tui::pick("Select space", &names, false)? {
-            Some(picked) => names.swap_remove(picked[0]),
-            None => return Ok(()),
-        },
-    };
-
-    let options = [
-        "all", "skills", "rules", "agents", "settings", "hooks", "scripts",
-    ];
-    let labels: Vec<String> = options.iter().map(|o| o.to_string()).collect();
-    let picked = match tui::pick(&format!("Add to {name}"), &labels, true)? {
-        Some(picked) if !picked.is_empty() => picked,
-        _ => {
-            println!("nothing added");
-            return Ok(());
+fn add_to_space(root: &Path, kinds: &[String]) -> repo::Result<()> {
+    let name = repo::selected_space(root)?.ok_or("no space selected, run `rivet space select`")?;
+    let kinds: Vec<&str> = if kinds.is_empty() {
+        let options = [
+            "all", "skills", "rules", "agents", "settings", "hooks", "scripts",
+        ];
+        let labels: Vec<String> = options.iter().map(|o| o.to_string()).collect();
+        let picked = match tui::pick(&format!("Add to {name}"), &labels, true)? {
+            Some(picked) if !picked.is_empty() => picked,
+            _ => {
+                println!("nothing added");
+                return Ok(());
+            }
+        };
+        if picked.contains(&0) {
+            options[1..].to_vec()
+        } else {
+            picked.into_iter().map(|i| options[i]).collect()
         }
-    };
-    let kinds: Vec<&str> = if picked.contains(&0) {
-        options[1..].to_vec()
     } else {
-        picked.into_iter().map(|i| options[i]).collect()
+        kinds
+            .iter()
+            .map(|k| repo::parse_kind(k))
+            .collect::<repo::Result<_>>()?
     };
+    let dir = repo::spaces_dir(root)?;
 
     let created = repo::add_kinds(&dir.join(&name), &kinds)?;
     if created.is_empty() {

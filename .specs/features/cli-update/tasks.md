@@ -14,7 +14,7 @@
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
 - [x] **S3** select a space, list marks, workspace scope - CLI-08, CLI-09, CLI-13, CLI-14, CLI-15, CLI-16
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
-- [ ] **S4** `space add <type>` on the selected space - CLI-10, CLI-11, CLI-12
+- [x] **S4** `space add <type>` on the selected space - CLI-10, CLI-11, CLI-12
   Where: `src/main.rs`, `src/repo.rs`, `tests/cli.rs`
 
 ## Handoff

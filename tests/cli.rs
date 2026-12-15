@@ -298,3 +298,55 @@ fn cli_16_space_commands_act_inside_the_selected_workspace() {
     assert_eq!(run(&["space", "list"]).1, "* inner\n");
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+#[cfg(unix)]
+fn cli_10_space_add_creates_missing_folders_in_the_selected_space() {
+    let (tmp, root) = central("cli10");
+    let run = |args: &[&str]| rivet(&tmp, &tmp, args);
+    assert!(run(&["space", "create", "api"]).0);
+    assert!(run(&["space", "select", "api"]).0);
+    fs::create_dir_all(root.join("spaces/api/rules")).unwrap();
+    fs::write(root.join("spaces/api/rules/keep.md"), "mine").unwrap();
+
+    assert!(run(&["space", "add", "skill", "rules", "hook"]).0);
+    assert!(root.join("spaces/api/skills").is_dir());
+    assert!(root.join("spaces/api/hooks").is_dir());
+    assert!(!root.join("spaces/api/agents").exists());
+    let kept = fs::read_to_string(root.join("spaces/api/rules/keep.md")).unwrap();
+    assert_eq!(kept, "mine");
+    assert!(!run(&["space", "add", "widget"]).0, "unknown type");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_11_space_add_without_type_opens_the_picker() {
+    let (tmp, root) = central("cli11");
+    let run = |args: &[&str]| rivet(&tmp, &tmp, args);
+    assert!(run(&["space", "create", "api"]).0);
+    assert!(run(&["space", "select", "api"]).0);
+    assert!(!run(&["space", "add"]).0, "the picker needs a terminal");
+    assert!(!root.join("spaces/api/skills").exists());
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_12_space_add_without_a_selected_space_fails() {
+    let (tmp, _root) = central("cli12");
+    assert!(rivet(&tmp, &tmp, &["space", "create", "api"]).0);
+    let out = Command::new(env!("CARGO_BIN_EXE_rivet"))
+        .args(["space", "add", "skill"])
+        .current_dir(&tmp)
+        .env("HOME", &tmp)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains("no space selected, run `rivet space select`"),
+        "{err}"
+    );
+    fs::remove_dir_all(&tmp).unwrap();
+}
