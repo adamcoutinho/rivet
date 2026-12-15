@@ -266,6 +266,38 @@ pub fn import_items(root: &Path) -> Result<Vec<Item>> {
     Ok(items)
 }
 
+/// The valid spelling of a resource type: `skill` and `skills` both give `skills`.
+pub fn parse_kind(name: &str) -> Result<&'static str> {
+    KINDS
+        .into_iter()
+        .find(|kind| *kind == name || kind.strip_suffix('s') == Some(name))
+        .ok_or_else(|| {
+            let valid: Vec<_> = KINDS.iter().map(|k| k.trim_end_matches('s')).collect();
+            format!("unknown type {name:?}, valid types: {}", valid.join(", ")).into()
+        })
+}
+
+/// Items of `globals/`, optionally limited to one resource type.
+pub fn global_items(root: &Path, kind: Option<&str>) -> Result<Vec<Item>> {
+    let prefix = match kind {
+        Some(kind) => format!("globals/{kind}/"),
+        None => "globals/".to_string(),
+    };
+    Ok(import_items(root)?
+        .into_iter()
+        .filter(|item| item.label.starts_with(&prefix))
+        .collect())
+}
+
+/// Keeps the items whose label contains `query`, ignoring case.
+pub fn search(items: Vec<Item>, query: &str) -> Vec<Item> {
+    let query = query.to_lowercase();
+    items
+        .into_iter()
+        .filter(|item| item.label.to_lowercase().contains(&query))
+        .collect()
+}
+
 fn copy_tree(src: &Path, dest: &Path) -> std::io::Result<()> {
     if src.is_dir() {
         fs::create_dir_all(dest)?;
@@ -300,6 +332,30 @@ pub fn import(item: &Item, target: &Path) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cli_02_global_items_are_limited_to_one_type() {
+        let tmp = std::env::temp_dir().join(format!("rivet-global-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("globals/skills/demo")).unwrap();
+        fs::create_dir_all(tmp.join("globals/rules/style")).unwrap();
+        fs::create_dir_all(tmp.join("spaces/api/skills/other")).unwrap();
+
+        let labels = |kind| -> Vec<String> {
+            global_items(&tmp, kind)
+                .unwrap()
+                .into_iter()
+                .map(|i| i.label)
+                .collect()
+        };
+        assert_eq!(labels(Some("skills")), ["globals/skills/demo"]);
+        let mut all = labels(None);
+        all.sort();
+        assert_eq!(all, ["globals/rules/style", "globals/skills/demo"]);
+        assert_eq!(parse_kind("skill").unwrap(), "skills");
+        assert_eq!(parse_kind("skills").unwrap(), "skills");
+        fs::remove_dir_all(&tmp).unwrap();
+    }
 
     #[test]
     fn import_never_overwrites_or_follows_symlinks() {

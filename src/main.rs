@@ -5,8 +5,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use indicatif::ProgressBar;
+use std::io::IsTerminal;
 
 /// Store skills, agents, rules, hooks, scripts and settings, and import them into projects.
 #[derive(Parser)]
@@ -31,8 +32,23 @@ enum Command {
     /// Manage workspaces
     #[command(subcommand)]
     Workspace(WorkspaceCommand),
-    /// Pick resources from the central repository and copy them into this project
-    Import,
+    /// Pick global resources and copy them into this project
+    Global(GlobalArgs),
+}
+
+#[derive(Args)]
+#[command(args_conflicts_with_subcommands = true)]
+struct GlobalArgs {
+    #[command(subcommand)]
+    command: Option<GlobalCommand>,
+    /// Only show this type: skill, agent, rule, hook, setting or script
+    kind: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum GlobalCommand {
+    /// Search global resources by name, then select and copy
+    Search { query: String },
 }
 
 #[derive(Subcommand)]
@@ -82,7 +98,7 @@ fn run(command: Command) -> repo::Result<()> {
         }
         Command::Space(command) => space(command)?,
         Command::Workspace(command) => workspace(command)?,
-        Command::Import => import()?,
+        Command::Global(args) => global(args)?,
     }
     Ok(())
 }
@@ -190,9 +206,27 @@ fn workspace(command: WorkspaceCommand) -> repo::Result<()> {
     Ok(())
 }
 
-fn import() -> repo::Result<()> {
+fn global(args: GlobalArgs) -> repo::Result<()> {
     let root = repo::find_root()?;
-    let items = repo::import_items(&root)?;
+    match args.command {
+        Some(GlobalCommand::Search { query }) => {
+            let items = repo::search(repo::global_items(&root, None)?, &query);
+            if !io::stdout().is_terminal() {
+                for item in &items {
+                    println!("{}", item.label);
+                }
+                return Ok(());
+            }
+            copy_to_project(&root, items)
+        }
+        None => {
+            let kind = args.kind.as_deref().map(repo::parse_kind).transpose()?;
+            copy_to_project(&root, repo::global_items(&root, kind)?)
+        }
+    }
+}
+
+fn copy_to_project(root: &Path, items: Vec<repo::Item>) -> repo::Result<()> {
     if items.is_empty() {
         println!("nothing to import in {}", root.display());
         return Ok(());

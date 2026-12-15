@@ -58,3 +58,55 @@ fn init_spaces_and_workspaces() {
 
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+fn central(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let tmp = std::env::temp_dir().join(format!("rivet-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    fs::create_dir_all(&tmp).unwrap();
+    assert!(rivet(&tmp, &tmp, &["init", "central"]).0);
+    (tmp.clone(), tmp.join("central"))
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_01_global_replaces_import() {
+    let (tmp, root) = central("cli01");
+    fs::create_dir_all(root.join("globals/skills/demo")).unwrap();
+    fs::write(root.join("globals/skills/demo/SKILL.md"), "x").unwrap();
+    let project = tmp.join("project");
+    fs::create_dir(&project).unwrap();
+
+    assert!(!rivet(&tmp, &project, &["import"]).0, "import is gone");
+    let (ok, _) = rivet(&tmp, &project, &["global"]);
+    assert!(!ok, "global opens the picker, which needs a terminal");
+    assert!(!project.join(".claude").exists(), "nothing copied");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_02_global_type_lists_only_that_type() {
+    let (tmp, root) = central("cli02");
+    fs::create_dir_all(root.join("globals/skills/demo")).unwrap();
+    fs::create_dir_all(root.join("globals/rules/style")).unwrap();
+    let (ok, out) = rivet(&tmp, &tmp, &["global", "search", ""]);
+    assert!(ok);
+    let mut lines: Vec<_> = out.lines().collect();
+    lines.sort();
+    assert_eq!(lines, ["globals/rules/style", "globals/skills/demo"]);
+    assert!(!rivet(&tmp, &tmp, &["global", "bogus"]).0, "unknown type");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_03_global_search_matches_ignoring_case() {
+    let (tmp, root) = central("cli03");
+    fs::create_dir_all(root.join("globals/skills/Deploy")).unwrap();
+    fs::create_dir_all(root.join("globals/rules/style")).unwrap();
+    let (ok, out) = rivet(&tmp, &tmp, &["global", "search", "dePLOY"]);
+    assert!(ok);
+    assert_eq!(out, "globals/skills/Deploy\n");
+    assert_eq!(rivet(&tmp, &tmp, &["global", "search", "zzz"]).1, "");
+    fs::remove_dir_all(&tmp).unwrap();
+}
