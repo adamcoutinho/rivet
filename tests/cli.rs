@@ -402,3 +402,56 @@ fn cli_08_space_list_still_lists_when_the_selected_space_is_gone() {
     assert_eq!(out, "  api\n");
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+fn rivet_with_input(home: &Path, args: &[&str], input: &str) -> (bool, String) {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_rivet"))
+        .args(args)
+        .current_dir(home)
+        .env("HOME", home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    )
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_17_space_add_skill_asks_the_name_and_creates_the_folder() {
+    let (tmp, root) = central("cli17");
+    assert!(rivet(&tmp, &tmp, &["space", "create", "api"]).0);
+    assert!(rivet(&tmp, &tmp, &["space", "select", "api"]).0);
+
+    let (ok, out) = rivet_with_input(&tmp, &["space", "add", "skill"], "deploy\n");
+    assert!(ok);
+    assert!(out.contains("Skill name"), "{out}");
+    assert!(root.join("spaces/api/skills/deploy").is_dir());
+
+    assert!(
+        !rivet_with_input(&tmp, &["space", "add", "skill"], "deploy\n").0,
+        "exists"
+    );
+    assert!(
+        !rivet_with_input(&tmp, &["space", "add", "skill"], "../x\n").0,
+        "invalid"
+    );
+    assert!(
+        !rivet_with_input(&tmp, &["space", "add", "skill"], "\n").0,
+        "empty"
+    );
+    assert!(!root.join("spaces/api/x").exists());
+    fs::remove_dir_all(&tmp).unwrap();
+}

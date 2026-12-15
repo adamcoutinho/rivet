@@ -193,6 +193,19 @@ pub fn add_kinds(space: &Path, kinds: &[&str]) -> Result<Vec<PathBuf>> {
     Ok(created)
 }
 
+/// Creates the folder `space/kind/name`. Fails if it exists, so nothing is overwritten.
+pub fn create_item(space: &Path, kind: &str, name: &str) -> Result<PathBuf> {
+    check_name(name)?;
+    let kind_dir = space.join(kind);
+    if kind_dir.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
+        return Err(format!("{} is a symlink", kind_dir.display()).into());
+    }
+    fs::create_dir_all(&kind_dir)?;
+    let path = kind_dir.join(name);
+    fs::create_dir(&path).map_err(|e| format!("cannot create {kind} {name:?}: {e}"))?;
+    Ok(path)
+}
+
 pub fn selected_workspace(root: &Path) -> Result<Option<String>> {
     let config = read_config(root)?;
     let Some(name) = config["rivet"].get("workspace").and_then(Value::as_str) else {

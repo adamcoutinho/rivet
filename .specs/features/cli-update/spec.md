@@ -52,6 +52,7 @@ None - the CLI touches only the local filesystem and its own git repository.
 - Q3 what `space add <type>` does: "Folders in selected space (Recommended)" - criteria CLI-10, CLI-11, CLI-12
 - Q5 must-never list: "quero os N1 e N2" - criteria CLI-04, CLI-05
 - Q6 the five assumptions: "ta tudo aprovado pode implementar" - criteria CLI-03, CLI-06, CLI-09, CLI-10
+- Q7 `space add skill` asks the skill name: "toda vez que eu digitar rivet space add skill ele pergunta o nome da skill e cria a pasta" - criteria CLI-10, CLI-17
 - Q4 where the selected space lives: "Persist in config.toml (Recommended)" - criteria CLI-09, CLI-15
 
 ## User Stories
@@ -78,8 +79,9 @@ None - the CLI touches only the local filesystem and its own git repository.
 
 1. **CLI-08** WHEN a user runs `rivet space list` THEN the system SHALL print the spaces, marking the selected one with `*`
 2. **CLI-09** WHEN a user runs `rivet space select [<name>]` THEN the system SHALL store the space in `config.toml`, opening the picker when no name is given
-3. **CLI-10** WHEN a user runs `rivet space add <type>...` THEN the system SHALL create the missing `<type>s/` folders in the selected space and leave existing ones untouched
-4. **CLI-11** WHEN a user runs `rivet space add` with no type THEN the system SHALL open the picker over `all` and the types
+3. **CLI-10** WHEN a user runs `rivet space add <type>...` with a type other than `skill` THEN the system SHALL create the missing `<type>s/` folders in the selected space and leave existing ones untouched
+4. **CLI-17** WHEN a user runs `rivet space add skill` THEN the system SHALL ask for the skill name and create `<selected space>/skills/<name>/`, and IF that folder exists or the name is invalid THEN the system SHALL exit with status 1 and change nothing
+5. **CLI-11** WHEN a user runs `rivet space add` with no type THEN the system SHALL open the picker over `all` and the types
 5. **CLI-12** IF no space is selected THEN `rivet space add` SHALL exit with status 1 and print `no space selected, run rivet space select`
 6. **CLI-13** WHEN a user runs `rivet space create <name>` THEN the system SHALL create only `spaces/<name>/space.yml`
 

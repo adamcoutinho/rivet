@@ -184,6 +184,12 @@ fn add_to_space(root: &Path, kinds: &[String]) -> repo::Result<()> {
     };
     let dir = repo::spaces_dir(root)?;
 
+    if kinds == ["skills"] {
+        let skill = name_or_ask(None, "Skill name")?;
+        let path = repo::create_item(&dir.join(&name), "skills", &skill)?;
+        println!("created {}", path.display());
+        return Ok(());
+    }
     let created = repo::add_kinds(&dir.join(&name), &kinds)?;
     if created.is_empty() {
         println!("nothing added, folders already exist");

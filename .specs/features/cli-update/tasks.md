@@ -16,6 +16,8 @@
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
 - [x] **S4** `space add <type>` on the selected space - CLI-10, CLI-11, CLI-12
   Where: `src/main.rs`, `src/repo.rs`, `tests/cli.rs`
+- [x] **S5** `space add skill` asks the name and creates the folder - CLI-17
+  Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
 
 ## Handoff
 
