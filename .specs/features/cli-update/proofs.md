@@ -1,6 +1,6 @@
 # cli-update proofs
 
-**HEAD**: 76b5a2a
+**HEAD**: 0e68f33
 **Tree**: dirty - .claude/skills/grill-me/SKILL.md, .claude/skills/grill-me/agents/openai.yaml, specs/0002-update-cli-rivet.md, specs/detail.md
 **Shell**: /usr/bin/bash -o pipefail
 **Result**: 20 pass, 0 fail
@@ -47,5 +47,5 @@ test CLI-15_workspace_select_and_exit_clear_the_selected_space ... ok
 test CLI-16_space_commands_act_inside_the_selected_workspace ... ok
 test init_spaces_and_workspaces ... ok
 
-test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
 ```
