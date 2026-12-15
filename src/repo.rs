@@ -205,6 +205,11 @@ pub fn selected_workspace(root: &Path) -> Result<Option<String>> {
     Ok(Some(name.to_string()))
 }
 
+/// A folder that is not a symlink to one.
+fn is_real_dir(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_dir())
+}
+
 /// The selected space, if it still exists where spaces live now.
 pub fn selected_space(root: &Path) -> Result<Option<String>> {
     let config = read_config(root)?;
@@ -212,7 +217,7 @@ pub fn selected_space(root: &Path) -> Result<Option<String>> {
         return Ok(None);
     };
     check_name(name)?;
-    if !spaces_dir(root)?.join(name).is_dir() {
+    if !is_real_dir(&spaces_dir(root)?.join(name)) {
         return Err(format!("space {name:?} is gone; run `rivet space select`").into());
     }
     Ok(Some(name.to_string()))
@@ -220,7 +225,7 @@ pub fn selected_space(root: &Path) -> Result<Option<String>> {
 
 pub fn select_space(root: &Path, name: &str) -> Result<()> {
     check_name(name)?;
-    if !spaces_dir(root)?.join(name).is_dir() {
+    if !is_real_dir(&spaces_dir(root)?.join(name)) {
         return Err(format!("no space {name:?}").into());
     }
     let mut config = read_config(root)?;

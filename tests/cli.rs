@@ -350,3 +350,17 @@ fn cli_12_space_add_without_a_selected_space_fails() {
     );
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+#[cfg(unix)]
+fn cli_09_space_select_refuses_a_symlinked_space() {
+    let (tmp, root) = central("cli09s");
+    let outside = tmp.join("outside");
+    fs::create_dir(&outside).unwrap();
+    std::os::unix::fs::symlink(&outside, root.join("spaces/evil")).unwrap();
+
+    assert!(!rivet(&tmp, &tmp, &["space", "select", "evil"]).0);
+    assert!(!rivet(&tmp, &tmp, &["space", "add", "skill"]).0);
+    assert!(!outside.join("skills").exists(), "nothing written outside");
+    fs::remove_dir_all(&tmp).unwrap();
+}

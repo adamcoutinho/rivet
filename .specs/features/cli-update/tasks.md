@@ -20,5 +20,5 @@
 ## Handoff
 
 **Settled mid-build:** none
-**Dispatched:** none
+**Dispatched:** Verifier at 79b30192263b230c5e910c24fcd6bba82157c178 - returned
 **Walked:** not applicable - no screen with a capture
