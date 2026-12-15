@@ -12,7 +12,7 @@
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
 - [x] **S2** copy safety and `global add` - CLI-04, CLI-05, CLI-06, CLI-07
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
-- [ ] **S3** select a space, list marks, workspace scope - CLI-08, CLI-09, CLI-13, CLI-14, CLI-15, CLI-16
+- [x] **S3** select a space, list marks, workspace scope - CLI-08, CLI-09, CLI-13, CLI-14, CLI-15, CLI-16
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
 - [ ] **S4** `space add <type>` on the selected space - CLI-10, CLI-11, CLI-12
   Where: `src/main.rs`, `src/repo.rs`, `tests/cli.rs`

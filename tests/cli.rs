@@ -46,9 +46,9 @@ fn init_spaces_and_workspaces() {
     assert_eq!(run(&["workspace", "list"]).1, "* acme\n");
     assert!(run(&["space", "create", "api"]).0);
     assert!(root.join("workspaces/acme/api/space.yml").exists());
-    assert_eq!(run(&["space", "list"]).1, "api\n");
+    assert_eq!(run(&["space", "list"]).1, "  api\n");
     assert!(run(&["workspace", "exit"]).0);
-    assert_eq!(run(&["space", "list"]).1, "backend\n");
+    assert_eq!(run(&["space", "list"]).1, "  backend\n");
 
     let other = tmp.join("other");
     fs::create_dir(&other).unwrap();
@@ -195,5 +195,106 @@ fn cli_07_unknown_type_lists_the_valid_ones() {
         assert!(err.contains(kind), "{err}");
     }
     assert!(!root.join("globals/widgets").exists());
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_08_space_list_marks_the_selected_space() {
+    let (tmp, _root) = central("cli08");
+    let run = |args: &[&str]| rivet(&tmp, &tmp, args);
+    assert!(run(&["space", "create", "api"]).0);
+    assert!(run(&["space", "create", "web"]).0);
+    assert_eq!(run(&["space", "list"]).1, "  api\n  web\n");
+    assert!(run(&["space", "select", "web"]).0);
+    assert_eq!(run(&["space", "list"]).1, "  api\n* web\n");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_09_space_select_is_stored_in_config() {
+    let (tmp, root) = central("cli09");
+    let run = |args: &[&str]| rivet(&tmp, &tmp, args);
+    assert!(run(&["space", "create", "api"]).0);
+    assert!(!run(&["space", "select", "missing"]).0);
+    assert!(!run(&["space", "select", "../x"]).0);
+    assert!(run(&["space", "select", "api"]).0);
+    let config = fs::read_to_string(root.join("config.toml")).unwrap();
+    assert!(config.contains("space = \"api\""), "{config}");
+    assert!(!run(&["space", "select"]).0, "no name needs a terminal");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_13_space_create_makes_only_space_yml() {
+    let (tmp, root) = central("cli13");
+    assert!(rivet(&tmp, &tmp, &["space", "create", "api"]).0);
+    let mut found: Vec<_> = fs::read_dir(root.join("spaces/api"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    found.sort();
+    assert_eq!(found, ["space.yml"]);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_14_workspace_list_marks_the_selected_workspace() {
+    let (tmp, _root) = central("cli14");
+    let run = |args: &[&str]| rivet(&tmp, &tmp, args);
+    assert!(run(&["workspace", "create", "acme"]).0);
+    assert!(run(&["workspace", "create", "beta"]).0);
+    assert_eq!(run(&["workspace", "list"]).1, "  acme\n  beta\n");
+    assert!(run(&["workspace", "select", "beta"]).0);
+    assert_eq!(run(&["workspace", "list"]).1, "  acme\n* beta\n");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_15_workspace_select_and_exit_clear_the_selected_space() {
+    let (tmp, root) = central("cli15");
+    let run = |args: &[&str]| rivet(&tmp, &tmp, args);
+    let selected = || {
+        fs::read_to_string(root.join("config.toml"))
+            .unwrap()
+            .lines()
+            .any(|l| l.starts_with("space ="))
+    };
+    assert!(run(&["space", "create", "api"]).0);
+    assert!(run(&["workspace", "create", "acme"]).0);
+
+    assert!(run(&["space", "select", "api"]).0);
+    assert!(run(&["workspace", "select", "acme"]).0);
+    assert!(!selected(), "select clears the space");
+
+    assert!(run(&["space", "create", "web"]).0);
+    assert!(run(&["space", "select", "web"]).0);
+    assert!(selected());
+    assert!(run(&["workspace", "exit"]).0);
+    assert!(!selected(), "exit clears the space");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_16_space_commands_act_inside_the_selected_workspace() {
+    let (tmp, root) = central("cli16");
+    let run = |args: &[&str]| rivet(&tmp, &tmp, args);
+    assert!(run(&["space", "create", "global-one"]).0);
+    assert!(run(&["workspace", "create", "acme"]).0);
+    assert!(run(&["workspace", "select", "acme"]).0);
+    assert!(run(&["space", "create", "inner"]).0);
+    assert!(root.join("workspaces/acme/inner/space.yml").exists());
+    assert_eq!(run(&["space", "list"]).1, "  inner\n");
+    assert!(
+        !run(&["space", "select", "global-one"]).0,
+        "not in this workspace"
+    );
+    assert!(run(&["space", "select", "inner"]).0);
+    assert_eq!(run(&["space", "list"]).1, "* inner\n");
     fs::remove_dir_all(&tmp).unwrap();
 }

@@ -205,12 +205,41 @@ pub fn selected_workspace(root: &Path) -> Result<Option<String>> {
     Ok(Some(name.to_string()))
 }
 
+/// The selected space, if it still exists where spaces live now.
+pub fn selected_space(root: &Path) -> Result<Option<String>> {
+    let config = read_config(root)?;
+    let Some(name) = config["rivet"].get("space").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    check_name(name)?;
+    if !spaces_dir(root)?.join(name).is_dir() {
+        return Err(format!("space {name:?} is gone; run `rivet space select`").into());
+    }
+    Ok(Some(name.to_string()))
+}
+
+pub fn select_space(root: &Path, name: &str) -> Result<()> {
+    check_name(name)?;
+    if !spaces_dir(root)?.join(name).is_dir() {
+        return Err(format!("no space {name:?}").into());
+    }
+    let mut config = read_config(root)?;
+    let rivet = config["rivet"]
+        .as_table_mut()
+        .ok_or("config.toml has no [rivet] table")?;
+    rivet.insert("space".into(), name.into());
+    fs::write(root.join("config.toml"), toml::to_string(&config)?)?;
+    Ok(())
+}
+
 /// `None` returns to global mode.
 pub fn select_workspace(root: &Path, name: Option<&str>) -> Result<()> {
     let mut config = read_config(root)?;
     let rivet = config["rivet"]
         .as_table_mut()
         .ok_or("config.toml has no [rivet] table")?;
+    // a space belongs to the scope it was selected in
+    rivet.remove("space");
     match name {
         Some(name) => {
             check_name(name)?;

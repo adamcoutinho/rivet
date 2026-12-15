@@ -64,8 +64,10 @@ enum SpaceCommand {
     Create { name: Option<String> },
     /// Pick which folders (skills, rules, agents, ...) to add to a space
     Add { name: Option<String> },
-    /// List spaces
+    /// List spaces, marking the selected one
     List,
+    /// Select the space that `space add` acts on
+    Select { name: Option<String> },
 }
 
 #[derive(Subcommand)]
@@ -120,9 +122,32 @@ fn space(command: SpaceCommand) -> repo::Result<()> {
         }
         SpaceCommand::Add { name } => add_to_space(&root, name)?,
         SpaceCommand::List => {
+            let selected = repo::selected_space(&root)?;
             for name in repo::list_dirs(&repo::spaces_dir(&root)?)? {
-                println!("{name}");
+                let mark = if selected.as_ref() == Some(&name) {
+                    '*'
+                } else {
+                    ' '
+                };
+                println!("{mark} {name}");
             }
+        }
+        SpaceCommand::Select { name } => {
+            let name = match name {
+                Some(name) => name,
+                None => {
+                    let mut names = repo::list_dirs(&repo::spaces_dir(&root)?)?;
+                    if names.is_empty() {
+                        return Err("no spaces; run `rivet space create`".into());
+                    }
+                    match tui::pick("Select space", &names, false)? {
+                        Some(picked) => names.swap_remove(picked[0]),
+                        None => return Ok(()),
+                    }
+                }
+            };
+            repo::select_space(&root, &name)?;
+            println!("selected space {name}");
         }
     }
     Ok(())
