@@ -125,7 +125,8 @@ fn space(command: SpaceCommand) -> repo::Result<()> {
         }
         SpaceCommand::Add { kinds } => add_to_space(&root, &kinds)?,
         SpaceCommand::List => {
-            let selected = repo::selected_space(&root)?;
+            // a space that is gone must not stop the listing
+            let selected = repo::selected_space(&root).unwrap_or(None);
             for name in repo::list_dirs(&repo::spaces_dir(&root)?)? {
                 let mark = if selected.as_ref() == Some(&name) {
                     '*'

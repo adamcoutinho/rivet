@@ -364,3 +364,41 @@ fn cli_09_space_select_refuses_a_symlinked_space() {
     assert!(!outside.join("skills").exists(), "nothing written outside");
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+#[cfg(unix)]
+fn cli_05_copy_skips_a_symlinked_type_folder() {
+    let (tmp, root) = central("cli05f");
+    let outside = tmp.join("outside/demo");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("SKILL.md"), "secret").unwrap();
+    let project = tmp.join("project/.claude");
+    fs::create_dir_all(&project).unwrap();
+    std::os::unix::fs::symlink(tmp.join("outside"), project.join("skills")).unwrap();
+
+    let (ok, out) = rivet(
+        &tmp,
+        &tmp.join("project"),
+        &["global", "add", "skill", "demo"],
+    );
+    assert!(ok);
+    assert_eq!(out, "no skills in this project\n");
+    assert!(!root.join("globals/skills/demo").exists());
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_08_space_list_still_lists_when_the_selected_space_is_gone() {
+    let (tmp, root) = central("cli08g");
+    let run = |args: &[&str]| rivet(&tmp, &tmp, args);
+    assert!(run(&["space", "create", "api"]).0);
+    assert!(run(&["space", "create", "web"]).0);
+    assert!(run(&["space", "select", "web"]).0);
+    fs::remove_dir_all(root.join("spaces/web")).unwrap();
+
+    let (ok, out) = run(&["space", "list"]);
+    assert!(ok);
+    assert_eq!(out, "  api\n");
+    fs::remove_dir_all(&tmp).unwrap();
+}

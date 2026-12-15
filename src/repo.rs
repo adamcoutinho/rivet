@@ -125,7 +125,8 @@ fn check_name(name: &str) -> Result<()> {
 
 /// Visible, non-symlink entries of `dir`, sorted. A missing `dir` is empty.
 fn entries(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
-    if !dir.is_dir() {
+    // a symlinked folder could pull in files from outside, like a symlinked entry
+    if !is_real_dir(dir) {
         return Ok(Vec::new());
     }
     let mut found = Vec::new();
