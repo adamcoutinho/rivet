@@ -1,6 +1,6 @@
 # cli-update proofs
 
-**HEAD**: 79b3019
+**HEAD**: ff7db70
 **Tree**: dirty - .claude/skills/grill-me/SKILL.md, .claude/skills/grill-me/agents/openai.yaml, specs/0002-update-cli-rivet.md, specs/detail.md
 **Shell**: /usr/bin/bash -o pipefail
 **Result**: 20 pass, 0 fail
@@ -33,11 +33,11 @@
 `Run all` - exit 0
 
 ```
-test CLI-05_copy_skips_symlinks ... ok
 test CLI-06_global_add_stores_project_items ... ok
 test CLI-07_unknown_type_lists_the_valid_ones ... ok
 test CLI-08_space_list_marks_the_selected_space ... ok
 test CLI-09_space_select_is_stored_in_config ... ok
+test CLI-09_space_select_refuses_a_symlinked_space ... ok
 test CLI-10_space_add_creates_missing_folders_in_the_selected_space ... ok
 test CLI-11_space_add_without_type_opens_the_picker ... ok
 test CLI-12_space_add_without_a_selected_space_fails ... ok
@@ -47,5 +47,5 @@ test CLI-15_workspace_select_and_exit_clear_the_selected_space ... ok
 test CLI-16_space_commands_act_inside_the_selected_workspace ... ok
 test init_spaces_and_workspaces ... ok
 
-test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
 ```
