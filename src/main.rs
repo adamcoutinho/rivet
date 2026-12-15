@@ -5,8 +5,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use indicatif::ProgressBar;
+use std::io::IsTerminal;
 
 /// Store skills, agents, rules, hooks, scripts and settings, and import them into projects.
 #[derive(Parser)]
@@ -31,18 +32,45 @@ enum Command {
     /// Manage workspaces
     #[command(subcommand)]
     Workspace(WorkspaceCommand),
-    /// Pick resources from the central repository and copy them into this project
-    Import,
+    /// Pick global resources and copy them into this project
+    Global(GlobalArgs),
+}
+
+#[derive(Args)]
+#[command(args_conflicts_with_subcommands = true)]
+struct GlobalArgs {
+    #[command(subcommand)]
+    command: Option<GlobalCommand>,
+    /// Only show this type: skill, agent, rule, hook, setting or script
+    kind: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum GlobalCommand {
+    /// Search global resources by name, then select and copy
+    Search { query: String },
+    /// Store resources of this project in the central repository
+    Add {
+        /// skill, agent, rule, hook, setting or script
+        kind: String,
+        /// Names to store; without names, pick them
+        names: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
 enum SpaceCommand {
     /// Create an empty space
     Create { name: Option<String> },
-    /// Pick which folders (skills, rules, agents, ...) to add to a space
-    Add { name: Option<String> },
-    /// List spaces
+    /// Create the folders of these types in the selected space; without types, pick them
+    Add {
+        /// skill, agent, rule, hook, setting or script
+        kinds: Vec<String>,
+    },
+    /// List spaces, marking the selected one
     List,
+    /// Select the space that `space add` acts on
+    Select { name: Option<String> },
 }
 
 #[derive(Subcommand)]
@@ -82,7 +110,7 @@ fn run(command: Command) -> repo::Result<()> {
         }
         Command::Space(command) => space(command)?,
         Command::Workspace(command) => workspace(command)?,
-        Command::Import => import()?,
+        Command::Global(args) => global(args)?,
     }
     Ok(())
 }
@@ -93,48 +121,77 @@ fn space(command: SpaceCommand) -> repo::Result<()> {
         SpaceCommand::Create { name } => {
             let name = name_or_ask(name, "Space name")?;
             let path = repo::create_space(&root, &name)?;
+            repo::select_space(&root, &name)?;
             println!("created {}", path.display());
+            println!("selected space {name}");
         }
-        SpaceCommand::Add { name } => add_to_space(&root, name)?,
+        SpaceCommand::Add { kinds } => add_to_space(&root, &kinds)?,
         SpaceCommand::List => {
+            // a space that is gone must not stop the listing
+            let selected = repo::selected_space(&root).unwrap_or(None);
             for name in repo::list_dirs(&repo::spaces_dir(&root)?)? {
-                println!("{name}");
+                let mark = if selected.as_ref() == Some(&name) {
+                    '*'
+                } else {
+                    ' '
+                };
+                println!("{mark} {name}");
             }
+        }
+        SpaceCommand::Select { name } => {
+            let name = match name {
+                Some(name) => name,
+                None => {
+                    let mut names = repo::list_dirs(&repo::spaces_dir(&root)?)?;
+                    if names.is_empty() {
+                        return Err("no spaces; run `rivet space create`".into());
+                    }
+                    match tui::pick("Select space", &names, false)? {
+                        Some(picked) => names.swap_remove(picked[0]),
+                        None => return Ok(()),
+                    }
+                }
+            };
+            repo::select_space(&root, &name)?;
+            println!("selected space {name}");
         }
     }
     Ok(())
 }
 
-fn add_to_space(root: &Path, name: Option<String>) -> repo::Result<()> {
-    let dir = repo::spaces_dir(root)?;
-    let mut names = repo::list_dirs(&dir)?;
-    let name = match name {
-        Some(name) if names.contains(&name) => name,
-        Some(name) => return Err(format!("no space {name:?}").into()),
-        None if names.is_empty() => return Err("no spaces; run `rivet space create`".into()),
-        None => match tui::pick("Select space", &names, false)? {
-            Some(picked) => names.swap_remove(picked[0]),
-            None => return Ok(()),
-        },
-    };
-
-    let options = [
-        "all", "skills", "rules", "agents", "settings", "hooks", "scripts",
-    ];
-    let labels: Vec<String> = options.iter().map(|o| o.to_string()).collect();
-    let picked = match tui::pick(&format!("Add to {name}"), &labels, true)? {
-        Some(picked) if !picked.is_empty() => picked,
-        _ => {
-            println!("nothing added");
-            return Ok(());
+fn add_to_space(root: &Path, kinds: &[String]) -> repo::Result<()> {
+    let name = repo::selected_space(root)?.ok_or("no space selected, run `rivet space select`")?;
+    let kinds: Vec<&str> = if kinds.is_empty() {
+        let options = [
+            "all", "skills", "rules", "agents", "settings", "hooks", "scripts",
+        ];
+        let labels: Vec<String> = options.iter().map(|o| o.to_string()).collect();
+        let picked = match tui::pick(&format!("Add to {name}"), &labels, true)? {
+            Some(picked) if !picked.is_empty() => picked,
+            _ => {
+                println!("nothing added");
+                return Ok(());
+            }
+        };
+        if picked.contains(&0) {
+            options[1..].to_vec()
+        } else {
+            picked.into_iter().map(|i| options[i]).collect()
         }
-    };
-    let kinds: Vec<&str> = if picked.contains(&0) {
-        options[1..].to_vec()
     } else {
-        picked.into_iter().map(|i| options[i]).collect()
+        kinds
+            .iter()
+            .map(|k| repo::parse_kind(k))
+            .collect::<repo::Result<_>>()?
     };
+    let dir = repo::spaces_dir(root)?;
 
+    if kinds == ["skills"] {
+        let skill = name_or_ask(None, "Skill name")?;
+        let path = repo::create_item(&dir.join(&name), "skills", &skill)?;
+        println!("created {}", path.display());
+        return Ok(());
+    }
     let created = repo::add_kinds(&dir.join(&name), &kinds)?;
     if created.is_empty() {
         println!("nothing added, folders already exist");
@@ -190,9 +247,65 @@ fn workspace(command: WorkspaceCommand) -> repo::Result<()> {
     Ok(())
 }
 
-fn import() -> repo::Result<()> {
+fn global(args: GlobalArgs) -> repo::Result<()> {
     let root = repo::find_root()?;
-    let items = repo::import_items(&root)?;
+    match args.command {
+        Some(GlobalCommand::Search { query }) => {
+            let items = repo::search(repo::global_items(&root, None)?, &query);
+            if !io::stdout().is_terminal() {
+                for item in &items {
+                    println!("{}", item.label);
+                }
+                return Ok(());
+            }
+            copy_to_project(&root, items)
+        }
+        Some(GlobalCommand::Add { kind, names }) => global_add(&root, &kind, &names),
+        None => {
+            let kind = args.kind.as_deref().map(repo::parse_kind).transpose()?;
+            copy_to_project(&root, repo::global_items(&root, kind)?)
+        }
+    }
+}
+
+fn global_add(root: &Path, kind: &str, names: &[String]) -> repo::Result<()> {
+    let kind = repo::parse_kind(kind)?;
+    let mut items = repo::project_items(&std::env::current_dir()?, kind)?;
+    if items.is_empty() {
+        println!("no {kind} in this project");
+        return Ok(());
+    }
+    let chosen: Vec<repo::Item> = if names.is_empty() {
+        let labels: Vec<String> = items.iter().map(|i| i.label.clone()).collect();
+        let Some(picked) = tui::pick(&format!("Store {kind} in globals"), &labels, true)? else {
+            return Ok(());
+        };
+        let mut slots: Vec<Option<repo::Item>> = items.into_iter().map(Some).collect();
+        picked.into_iter().filter_map(|i| slots[i].take()).collect()
+    } else {
+        for name in names {
+            if !items.iter().any(|i| &i.name() == name) {
+                return Err(format!("no {kind} named {name:?} in this project").into());
+            }
+        }
+        items.retain(|i| names.contains(&i.name()));
+        items
+    };
+
+    let globals = root.join("globals");
+    let mut stored = 0;
+    for item in &chosen {
+        if repo::import(item, &globals)? {
+            stored += 1;
+        } else {
+            println!("skipped, already exists - {}", item.label);
+        }
+    }
+    println!("stored {stored}");
+    Ok(())
+}
+
+fn copy_to_project(root: &Path, items: Vec<repo::Item>) -> repo::Result<()> {
     if items.is_empty() {
         println!("nothing to import in {}", root.display());
         return Ok(());
@@ -235,7 +348,7 @@ fn import() -> repo::Result<()> {
             if repo::import(&items[i], &project.join(target))? {
                 imported += 1;
             } else {
-                skipped.push(format!("{target}: {}", items[i].label));
+                skipped.push(format!("{} ({target})", items[i].label));
             }
             bar.inc(1);
         }

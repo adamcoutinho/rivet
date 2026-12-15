@@ -125,7 +125,8 @@ fn check_name(name: &str) -> Result<()> {
 
 /// Visible, non-symlink entries of `dir`, sorted. A missing `dir` is empty.
 fn entries(dir: &Path) -> Result<Vec<(String, PathBuf)>> {
-    if !dir.is_dir() {
+    // a symlinked folder could pull in files from outside, like a symlinked entry
+    if !is_real_dir(dir) {
         return Ok(Vec::new());
     }
     let mut found = Vec::new();
@@ -192,6 +193,25 @@ pub fn add_kinds(space: &Path, kinds: &[&str]) -> Result<Vec<PathBuf>> {
     Ok(created)
 }
 
+/// Creates the folder `space/kind/name`. Fails if it exists, so nothing is overwritten.
+pub fn create_item(space: &Path, kind: &str, name: &str) -> Result<PathBuf> {
+    check_name(name)?;
+    let kind_dir = space.join(kind);
+    if kind_dir.symlink_metadata().is_ok_and(|m| m.is_symlink()) {
+        return Err(format!("{} is a symlink", kind_dir.display()).into());
+    }
+    fs::create_dir_all(&kind_dir)?;
+    let path = kind_dir.join(name);
+    fs::create_dir(&path).map_err(|e| format!("cannot create {kind} {name:?}: {e}"))?;
+    if kind == "skills" {
+        fs::write(
+            path.join("SKILL.md"),
+            format!("---\nname: {name}\ndescription:\n---\n"),
+        )?;
+    }
+    Ok(path)
+}
+
 pub fn selected_workspace(root: &Path) -> Result<Option<String>> {
     let config = read_config(root)?;
     let Some(name) = config["rivet"].get("workspace").and_then(Value::as_str) else {
@@ -205,12 +225,46 @@ pub fn selected_workspace(root: &Path) -> Result<Option<String>> {
     Ok(Some(name.to_string()))
 }
 
+/// A folder that is not a symlink to one.
+fn is_real_dir(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_dir())
+}
+
+/// The selected space, if it still exists where spaces live now.
+pub fn selected_space(root: &Path) -> Result<Option<String>> {
+    let config = read_config(root)?;
+    let Some(name) = config["rivet"].get("space").and_then(Value::as_str) else {
+        return Ok(None);
+    };
+    check_name(name)?;
+    if !is_real_dir(&spaces_dir(root)?.join(name)) {
+        return Err(format!("space {name:?} is gone; run `rivet space select`").into());
+    }
+    Ok(Some(name.to_string()))
+}
+
+pub fn select_space(root: &Path, name: &str) -> Result<()> {
+    check_name(name)?;
+    if !is_real_dir(&spaces_dir(root)?.join(name)) {
+        return Err(format!("no space {name:?}").into());
+    }
+    let mut config = read_config(root)?;
+    let rivet = config["rivet"]
+        .as_table_mut()
+        .ok_or("config.toml has no [rivet] table")?;
+    rivet.insert("space".into(), name.into());
+    fs::write(root.join("config.toml"), toml::to_string(&config)?)?;
+    Ok(())
+}
+
 /// `None` returns to global mode.
 pub fn select_workspace(root: &Path, name: Option<&str>) -> Result<()> {
     let mut config = read_config(root)?;
     let rivet = config["rivet"]
         .as_table_mut()
         .ok_or("config.toml has no [rivet] table")?;
+    // a space belongs to the scope it was selected in
+    rivet.remove("space");
     match name {
         Some(name) => {
             check_name(name)?;
@@ -232,6 +286,41 @@ pub struct Item {
     src: PathBuf,
     /// Path relative to the target folder.
     dest: PathBuf,
+}
+
+impl Item {
+    /// The file or folder name, which `global add` matches against.
+    pub fn name(&self) -> String {
+        self.dest
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+}
+
+/// Items of one type in the project's `.claude`, `.agents`, ... folders. Settings are the
+/// `settings*` files at the top of the folder.
+pub fn project_items(project: &Path, kind: &str) -> Result<Vec<Item>> {
+    let mut items = Vec::new();
+    for target in TARGETS {
+        let dir = project.join(target);
+        let found = if kind == "settings" {
+            entries(&dir)?
+                .into_iter()
+                .filter(|(name, path)| name.starts_with("settings") && path.is_file())
+                .collect()
+        } else {
+            entries(&dir.join(kind))?
+        };
+        for (name, src) in found {
+            items.push(Item {
+                label: format!("{target}/{kind}/{name}"),
+                src,
+                dest: Path::new(kind).join(&name),
+            });
+        }
+    }
+    Ok(items)
 }
 
 /// Everything that can be imported: globals, spaces and workspace spaces.
@@ -264,6 +353,38 @@ pub fn import_items(root: &Path) -> Result<Vec<Item>> {
         }
     }
     Ok(items)
+}
+
+/// The valid spelling of a resource type: `skill` and `skills` both give `skills`.
+pub fn parse_kind(name: &str) -> Result<&'static str> {
+    KINDS
+        .into_iter()
+        .find(|kind| *kind == name || kind.strip_suffix('s') == Some(name))
+        .ok_or_else(|| {
+            let valid: Vec<_> = KINDS.iter().map(|k| k.trim_end_matches('s')).collect();
+            format!("unknown type {name:?}, valid types: {}", valid.join(", ")).into()
+        })
+}
+
+/// Items of `globals/`, optionally limited to one resource type.
+pub fn global_items(root: &Path, kind: Option<&str>) -> Result<Vec<Item>> {
+    let prefix = match kind {
+        Some(kind) => format!("globals/{kind}/"),
+        None => "globals/".to_string(),
+    };
+    Ok(import_items(root)?
+        .into_iter()
+        .filter(|item| item.label.starts_with(&prefix))
+        .collect())
+}
+
+/// Keeps the items whose label contains `query`, ignoring case.
+pub fn search(items: Vec<Item>, query: &str) -> Vec<Item> {
+    let query = query.to_lowercase();
+    items
+        .into_iter()
+        .filter(|item| item.label.to_lowercase().contains(&query))
+        .collect()
 }
 
 fn copy_tree(src: &Path, dest: &Path) -> std::io::Result<()> {
@@ -300,6 +421,30 @@ pub fn import(item: &Item, target: &Path) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cli_02_global_items_are_limited_to_one_type() {
+        let tmp = std::env::temp_dir().join(format!("rivet-global-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(tmp.join("globals/skills/demo")).unwrap();
+        fs::create_dir_all(tmp.join("globals/rules/style")).unwrap();
+        fs::create_dir_all(tmp.join("spaces/api/skills/other")).unwrap();
+
+        let labels = |kind| -> Vec<String> {
+            global_items(&tmp, kind)
+                .unwrap()
+                .into_iter()
+                .map(|i| i.label)
+                .collect()
+        };
+        assert_eq!(labels(Some("skills")), ["globals/skills/demo"]);
+        let mut all = labels(None);
+        all.sort();
+        assert_eq!(all, ["globals/rules/style", "globals/skills/demo"]);
+        assert_eq!(parse_kind("skill").unwrap(), "skills");
+        assert_eq!(parse_kind("skills").unwrap(), "skills");
+        fs::remove_dir_all(&tmp).unwrap();
+    }
 
     #[test]
     fn import_never_overwrites_or_follows_symlinks() {
