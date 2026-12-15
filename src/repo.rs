@@ -234,6 +234,41 @@ pub struct Item {
     dest: PathBuf,
 }
 
+impl Item {
+    /// The file or folder name, which `global add` matches against.
+    pub fn name(&self) -> String {
+        self.dest
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
+}
+
+/// Items of one type in the project's `.claude`, `.agents`, ... folders. Settings are the
+/// `settings*` files at the top of the folder.
+pub fn project_items(project: &Path, kind: &str) -> Result<Vec<Item>> {
+    let mut items = Vec::new();
+    for target in TARGETS {
+        let dir = project.join(target);
+        let found = if kind == "settings" {
+            entries(&dir)?
+                .into_iter()
+                .filter(|(name, path)| name.starts_with("settings") && path.is_file())
+                .collect()
+        } else {
+            entries(&dir.join(kind))?
+        };
+        for (name, src) in found {
+            items.push(Item {
+                label: format!("{target}/{kind}/{name}"),
+                src,
+                dest: Path::new(kind).join(&name),
+            });
+        }
+    }
+    Ok(items)
+}
+
 /// Everything that can be imported: globals, spaces and workspace spaces.
 pub fn import_items(root: &Path) -> Result<Vec<Item>> {
     let mut sources = vec![("globals".to_string(), root.join("globals"))];

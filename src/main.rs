@@ -49,6 +49,13 @@ struct GlobalArgs {
 enum GlobalCommand {
     /// Search global resources by name, then select and copy
     Search { query: String },
+    /// Store resources of this project in the central repository
+    Add {
+        /// skill, agent, rule, hook, setting or script
+        kind: String,
+        /// Names to store; without names, pick them
+        names: Vec<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -219,11 +226,49 @@ fn global(args: GlobalArgs) -> repo::Result<()> {
             }
             copy_to_project(&root, items)
         }
+        Some(GlobalCommand::Add { kind, names }) => global_add(&root, &kind, &names),
         None => {
             let kind = args.kind.as_deref().map(repo::parse_kind).transpose()?;
             copy_to_project(&root, repo::global_items(&root, kind)?)
         }
     }
+}
+
+fn global_add(root: &Path, kind: &str, names: &[String]) -> repo::Result<()> {
+    let kind = repo::parse_kind(kind)?;
+    let mut items = repo::project_items(&std::env::current_dir()?, kind)?;
+    if items.is_empty() {
+        println!("no {kind} in this project");
+        return Ok(());
+    }
+    let chosen: Vec<repo::Item> = if names.is_empty() {
+        let labels: Vec<String> = items.iter().map(|i| i.label.clone()).collect();
+        let Some(picked) = tui::pick(&format!("Store {kind} in globals"), &labels, true)? else {
+            return Ok(());
+        };
+        let mut slots: Vec<Option<repo::Item>> = items.into_iter().map(Some).collect();
+        picked.into_iter().filter_map(|i| slots[i].take()).collect()
+    } else {
+        for name in names {
+            if !items.iter().any(|i| &i.name() == name) {
+                return Err(format!("no {kind} named {name:?} in this project").into());
+            }
+        }
+        items.retain(|i| names.contains(&i.name()));
+        items
+    };
+
+    let globals = root.join("globals");
+    let mut stored = 0;
+    for item in &chosen {
+        if repo::import(item, &globals)? {
+            stored += 1;
+        } else {
+            println!("skipped, already exists - {}", item.label);
+        }
+    }
+    println!("stored {stored}");
+    Ok(())
 }
 
 fn copy_to_project(root: &Path, items: Vec<repo::Item>) -> repo::Result<()> {
@@ -269,7 +314,7 @@ fn copy_to_project(root: &Path, items: Vec<repo::Item>) -> repo::Result<()> {
             if repo::import(&items[i], &project.join(target))? {
                 imported += 1;
             } else {
-                skipped.push(format!("{target}: {}", items[i].label));
+                skipped.push(format!("{} ({target})", items[i].label));
             }
             bar.inc(1);
         }

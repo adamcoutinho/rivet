@@ -110,3 +110,90 @@ fn cli_03_global_search_matches_ignoring_case() {
     assert_eq!(rivet(&tmp, &tmp, &["global", "search", "zzz"]).1, "");
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+/// A project with `.claude/skills/demo` holding SKILL.md and a symlink to a secret.
+#[cfg(unix)]
+fn project_with_skill(tmp: &Path) -> std::path::PathBuf {
+    let project = tmp.join("project");
+    let skill = project.join(".claude/skills/demo");
+    fs::create_dir_all(&skill).unwrap();
+    fs::write(skill.join("SKILL.md"), "from project").unwrap();
+    fs::write(tmp.join("secret"), "secret").unwrap();
+    std::os::unix::fs::symlink(tmp.join("secret"), skill.join("leak")).unwrap();
+    fs::write(project.join(".claude/settings.json"), "{}").unwrap();
+    project
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_04_existing_destination_is_left_unchanged() {
+    let (tmp, root) = central("cli04");
+    let project = project_with_skill(&tmp);
+    fs::create_dir_all(root.join("globals/skills/demo")).unwrap();
+    fs::write(root.join("globals/skills/demo/SKILL.md"), "central").unwrap();
+
+    let (ok, out) = rivet(&tmp, &project, &["global", "add", "skill", "demo"]);
+    assert!(ok);
+    assert!(out.contains("skipped, already exists - .claude/skills/demo"));
+    let kept = fs::read_to_string(root.join("globals/skills/demo/SKILL.md")).unwrap();
+    assert_eq!(kept, "central");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_05_copy_skips_symlinks() {
+    let (tmp, root) = central("cli05");
+    let project = project_with_skill(&tmp);
+
+    assert!(rivet(&tmp, &project, &["global", "add", "skill", "demo"]).0);
+    let stored = root.join("globals/skills/demo");
+    assert!(stored.join("SKILL.md").exists());
+    assert!(!stored.join("leak").exists(), "symlink not followed");
+    assert!(!rivet(&tmp, &project, &["global", "add", "skill", "../x"]).0);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_06_global_add_stores_project_items() {
+    let (tmp, root) = central("cli06");
+    let project = project_with_skill(&tmp);
+
+    let (ok, out) = rivet(&tmp, &project, &["global", "add", "skills", "demo"]);
+    assert!(ok);
+    assert_eq!(out, "stored 1\n");
+    let stored = fs::read_to_string(root.join("globals/skills/demo/SKILL.md")).unwrap();
+    assert_eq!(stored, "from project");
+
+    assert!(
+        rivet(
+            &tmp,
+            &project,
+            &["global", "add", "setting", "settings.json"]
+        )
+        .0
+    );
+    assert!(root.join("globals/settings/settings.json").exists());
+    assert!(!rivet(&tmp, &project, &["global", "add", "skill", "missing"]).0);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn cli_07_unknown_type_lists_the_valid_ones() {
+    let (tmp, root) = central("cli07");
+    let out = Command::new(env!("CARGO_BIN_EXE_rivet"))
+        .args(["global", "add", "widget"])
+        .current_dir(&tmp)
+        .env("HOME", &tmp)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8_lossy(&out.stderr);
+    for kind in ["skill", "agent", "rule", "hook", "setting", "script"] {
+        assert!(err.contains(kind), "{err}");
+    }
+    assert!(!root.join("globals/widgets").exists());
+    fs::remove_dir_all(&tmp).unwrap();
+}

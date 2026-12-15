@@ -10,7 +10,7 @@
 
 - [x] **S1** `rivet global`, `global <type>`, `global search`, `import` removed - CLI-01, CLI-02, CLI-03
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
-- [ ] **S2** copy safety and `global add` - CLI-04, CLI-05, CLI-06, CLI-07
+- [x] **S2** copy safety and `global add` - CLI-04, CLI-05, CLI-06, CLI-07
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
 - [ ] **S3** select a space, list marks, workspace scope - CLI-08, CLI-09, CLI-13, CLI-14, CLI-15, CLI-16
   Where: `src/repo.rs`, `src/main.rs`, `tests/cli.rs`
